@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>highlight.js Theme Preview</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; color: #222; background: #eef0f3; }
+  header { padding: 10px 16px; background: #2d2f36; color: #fff; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header label { font-size: 13px; }
+  header select, header button { font-size: 13px; }
+  button { cursor: pointer; padding: 3px 10px; border: 1px solid #999; border-radius: 4px; background: #f6f6f6; }
+  button:hover { background: #fff; }
+  main { display: grid; grid-template-columns: minmax(380px, 1fr) minmax(500px, 1.4fr); gap: 12px; padding: 12px; }
+  section { background: #fff; border: 1px solid #ccd; border-radius: 6px; padding: 10px; min-width: 0; }
+  section h2 { font-size: 14px; margin: 0 0 8px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+  .tabs button.active { background: #2d2f36; color: #fff; border-color: #2d2f36; }
+  textarea { width: 100%; font-family: "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12px; line-height: 1.4; border: 1px solid #bbb; border-radius: 4px; padding: 6px; resize: vertical; tab-size: 4; }
+  #cssEditor { height: 420px; }
+  .sampleEditor { height: 260px; }
+  .status { font-size: 12px; color: #a00; min-height: 1em; }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pane { border-radius: 6px; overflow: hidden; border: 1px solid #ccc; }
+  .pane .label { font-size: 11px; padding: 3px 8px; background: rgba(0,0,0,0.06); }
+  .pane.dark-pane .label { background: #222; color: #ddd; }
+  .pane pre { margin: 0; padding: 0; }
+  .pane pre code.hljs { display: block; padding: 10px; overflow-x: auto; font-family: "JetBrains Mono", Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.45; white-space: pre; }
+  .lang-block { margin-bottom: 14px; }
+  .lang-block h3 { font-size: 13px; margin: 6px 0; }
+  table.legend { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.legend th, table.legend td { border-bottom: 1px solid #e3e3e3; padding: 4px 6px; text-align: left; vertical-align: middle; }
+  table.legend th { background: #f4f4f6; }
+  table.legend code { font-family: Menlo, Consolas, monospace; font-size: 11.5px; }
+  .ex-light, .ex-dark { font-family: Menlo, Consolas, monospace; padding: 2px 6px; border-radius: 3px; white-space: pre; max-width: 220px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle; }
+  .ex-dark { }
+  .pick { display: inline-flex; align-items: center; gap: 4px; }
+  .pick input[type=color] { width: 28px; height: 22px; padding: 0; border: 1px solid #aaa; background: none; }
+  .hint { font-size: 12px; color: #555; margin: 4px 0 8px 0; line-height: 1.4; }
+  .unstyled { color: #b05; font-size: 11px; }
+  input.hex { width: 76px; font-family: Menlo, Consolas, monospace; font-size: 11.5px; padding: 1px 4px; border: 1px solid #bbb; border-radius: 3px; }
+  input.hex.invalid { border-color: #c00; background: #fff0f0; }
+</style>
+<!-- The two theme stylesheets that preview panes use. Rewritten from the editor on every change. -->
+<style id="lightThemeStyle"></style>
+<style id="darkThemeStyle"></style>
+<script>/*__HIGHLIGHT_JS__*/</script>
+<script>/*__CODEGEN_JS__*/</script>
+<script>/*__CPUSIM64_JS__*/</script>
+</head>
+<body>
+<header>
+  <h1>highlight.js Theme Preview</h1>
+  <span>Edit the theme CSS on the left; the samples recolor as you type</span>
+  <label>Show: <select id="showSelect"><option value="all">All languages</option></select></label>
+</header>
+<main>
+  <section>
+    <h2>
+      <span>Theme CSS</span>
+      <span>
+        <button id="resetBtn" title="Restore the original Glowing Cat theme for this tab">Reset</button>
+        <button id="copyBtn" title="Copy this tab's CSS to the clipboard">Copy</button>
+        <button id="downloadBtn" title="Save this tab's CSS as a .css file">Download</button>
+      </span>
+    </h2>
+    <div class="tabs">
+      <button id="tabLight" class="active">Light (hljs-glowingcat.css)</button>
+      <button id="tabDark">Dark (hljs-glowingcat-dark.min.css)</button>
+    </div>
+    <textarea id="cssEditor" spellcheck="false"></textarea>
+    <div class="status" id="cssStatus"></div>
+    <p class="hint">
+      A color picker in the legend adds or updates a rule at the end of the CSS, marked
+      <code>/* preview: ... */</code>. When you are done, use Copy or Download and replace
+      <code>aichat/src/main/resources/hljs-glowingcat.css</code> (Light) or
+      <code>hljs-glowingcat-dark.css</code> (Dark) in each project. Those files are shared
+      by every language the apps highlight. To change only one language, prefix the rule
+      with <code>code.language-codegen</code> or <code>code.language-cpusim64</code>.
+    </p>
+    <h2>
+      <span>Sample: <select id="sampleSelect"></select></span>
+      <button id="resetSampleBtn" title="Restore the original sample for this language">Reset</button>
+    </h2>
+    <textarea class="sampleEditor" id="sampleEditor" spellcheck="false"></textarea>
+    <p class="hint">The C++, Java, JavaScript, Perl, Python, Rust and Swift samples are the code
+      Codegen generates from <code>GuideClasses.src</code> in the Programmer Guide.</p>
+  </section>
+
+  <section>
+    <div id="langBlocks"></div>
+    <h3 style="font-size:13px">Scopes used by the samples</h3>
+    <p class="hint">Each row is a CSS class that the language definitions produce, with an example token from the samples and its color in each theme. Type a hex value (<code>#d73a49</code> or <code>d73a49</code>) in the Light or Dark field and press Enter to change that theme. The picker edits the theme in the current tab.</p>
+    <table class="legend">
+      <thead><tr><th>CSS selector</th><th>Used in</th><th>Light</th><th>Dark</th><th>Set color (current tab)</th></tr></thead>
+      <tbody id="legendBody"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const ORIGINAL_CSS = { light: /*__LIGHT_CSS__*/, dark: /*__DARK_CSS__*/ };
+  // [{ id, label, lang (highlight.js name), sample }]
+  const LANGS = /*__LANGS__*/;
+  const ORIGINAL_SAMPLES = Object.fromEntries(LANGS.map(l => [l.id, l.sample]));
+  const LABELS = Object.fromEntries(LANGS.map(l => [l.id, l.label]));
+  const STORE_KEY = 'hljs-theme-preview-v2';
+
+  // Restore edits from an earlier session, if any
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch (e) { saved = {}; }
+  const css = { light: saved.light ?? ORIGINAL_CSS.light, dark: saved.dark ?? ORIGINAL_CSS.dark };
+  const savedSamples = saved.samples || {};
+  const samples = Object.fromEntries(LANGS.map(l => [l.id, savedSamples[l.id] ?? l.sample]));
+  let currentTab = 'light';
+  let currentSample = LANGS[0].id;
+  let shown = 'all';
+
+  // One block with a light and a dark pane per language
+  const blocks = document.getElementById('langBlocks');
+  for (const l of LANGS) {
+    const div = document.createElement('div');
+    div.className = 'lang-block';
+    div.id = 'block-' + l.id;
+    div.innerHTML =
+      '<h3>' + escapeHtml(l.label) + '</h3>' +
+      '<div class="panes">' +
+      '<div class="pane light-pane"><div class="label">Light</div><pre><code id="out-' + l.id + '-light" class="hljs language-' + l.lang + '"></code></pre></div>' +
+      '<div class="pane dark-pane"><div class="label">Dark</div><pre><code id="out-' + l.id + '-dark" class="hljs language-' + l.lang + '"></code></pre></div>' +
+      '</div>';
+    blocks.appendChild(div);
+    for (const selId of ['sampleSelect', 'showSelect']) {
+      const opt = document.createElement('option');
+      opt.value = l.id; opt.textContent = l.label;
+      document.getElementById(selId).appendChild(opt);
+    }
+  }
+
+  const editor = document.getElementById('cssEditor');
+  const status = document.getElementById('cssStatus');
+
+  function persist() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ light: css.light, dark: css.dark, samples })); } catch (e) { /* ignore */ }
+  }
+
+  // Scope every rule of a theme to one pane (".light-pane" or ".dark-pane") so both themes
+  // can show on the page at once. Uses the browser's CSS parser instead of string hacks.
+  function scopeCss(text, paneClass) {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(text);
+    const out = [];
+    for (const rule of sheet.cssRules) {
+      if (rule instanceof CSSStyleRule) {
+        const selectors = rule.selectorText.split(',').map(s => '.' + paneClass + ' ' + s.trim()).join(', ');
+        out.push(selectors + ' { ' + rule.style.cssText + ' }');
+      }
+    }
+    return out.join('\n');
+  }
+
+  function applyCss() {
+    try {
+      document.getElementById('lightThemeStyle').textContent = scopeCss(css.light, 'light-pane');
+      document.getElementById('darkThemeStyle').textContent = scopeCss(css.dark, 'dark-pane');
+      status.textContent = '';
+    } catch (e) {
+      status.textContent = 'CSS error: ' + e.message;
+    }
+    buildLegend();
+  }
+
+  function renderSamples() {
+    for (const l of LANGS) {
+      const html = hljs.highlight(samples[l.id], { language: l.lang, ignoreIllegals: true }).value;
+      document.getElementById('out-' + l.id + '-light').innerHTML = html;
+      document.getElementById('out-' + l.id + '-dark').innerHTML = html;
+    }
+    buildLegend();
+  }
+
+  // ".hljs-title.class_" from a span with classes "hljs-title class_"
+  function selectorFor(span) {
+    return Array.from(span.classList).map(c => '.' + c).join('');
+  }
+
+  function rgbToHex(rgb) {
+    const m = rgb.match(/\d+(\.\d+)?/g);
+    if (!m) return '#000000';
+    return '#' + m.slice(0, 3).map(n => Math.round(+n).toString(16).padStart(2, '0')).join('');
+  }
+
+  function buildLegend() {
+    const body = document.getElementById('legendBody');
+    if (!body) return;
+    const entries = new Map();   // selector -> { langs:Set, example, lightSpan, darkSpan }
+    const visible = LANGS.filter(l => shown === 'all' || shown === l.id);
+    for (const { id: lang } of visible) {
+      const lightRoot = document.getElementById('out-' + lang + '-light');
+      const darkSpans = Array.from(document.getElementById('out-' + lang + '-dark').querySelectorAll('span'));
+      Array.from(lightRoot.querySelectorAll('span')).forEach((span, i) => {
+        const sel = selectorFor(span);
+        if (!entries.has(sel)) entries.set(sel, { langs: new Set(), example: '', lightSpan: span, darkSpan: darkSpans[i] });
+        const e = entries.get(sel);
+        e.langs.add(LABELS[lang]);
+        if (!e.example) {
+          // Use the token's own text, not text of nested spans
+          let own = '';
+          span.childNodes.forEach(n => { if (n.nodeType === Node.TEXT_NODE) own += n.textContent; });
+          own = own.trim() || span.textContent.trim();
+          e.example = own.split('\n')[0].slice(0, 40);
+        }
+      });
+    }
+    const first = LANGS[0].id;
+    const lightBase = getComputedStyle(document.getElementById('out-' + first + '-light')).color;
+    const darkBase = getComputedStyle(document.getElementById('out-' + first + '-dark')).color;
+    const lightBg = getComputedStyle(document.getElementById('out-' + first + '-light')).backgroundColor;
+    const darkBg = getComputedStyle(document.getElementById('out-' + first + '-dark')).backgroundColor;
+    const rows = [];
+    [...entries.keys()].sort().forEach(sel => {
+      const e = entries.get(sel);
+      const lc = getComputedStyle(e.lightSpan).color;
+      const dc = getComputedStyle(e.darkSpan).color;
+      const lw = getComputedStyle(e.lightSpan).fontWeight, ls = getComputedStyle(e.lightSpan).fontStyle;
+      const dw = getComputedStyle(e.darkSpan).fontWeight, ds = getComputedStyle(e.darkSpan).fontStyle;
+      const cur = currentTab === 'light' ? lc : dc;
+      const unstyledLight = lc === lightBase ? ' <span class="unstyled">(default)</span>' : '';
+      const unstyledDark = dc === darkBase ? ' <span class="unstyled">(default)</span>' : '';
+      rows.push(
+        '<tr>' +
+        '<td><code>' + escapeHtml(sel) + '</code></td>' +
+        '<td>' + [...e.langs].join(', ') + '</td>' +
+        '<td><span class="ex-light" style="background:' + lightBg + ';color:' + lc + ';font-weight:' + lw + ';font-style:' + ls + '">' + escapeHtml(e.example) + '</span> ' + hexField(sel, 'light', lc) + unstyledLight + '</td>' +
+        '<td><span class="ex-dark" style="background:' + darkBg + ';color:' + dc + ';font-weight:' + dw + ';font-style:' + ds + '">' + escapeHtml(e.example) + '</span> ' + hexField(sel, 'dark', dc) + unstyledDark + '</td>' +
+        '<td><span class="pick"><input type="color" data-sel="' + escapeHtml(sel) + '" value="' + rgbToHex(cur) + '"></span></td>' +
+        '</tr>');
+    });
+    body.innerHTML = rows.join('');
+  }
+
+  // Text field with the theme's current color for a selector; Enter or leaving the field applies it
+  function hexField(sel, theme, rgb) {
+    return '<input type="text" class="hex" spellcheck="false" maxlength="7" title="Hex color in the ' + theme +
+      ' theme. Press Enter to apply." data-sel="' + escapeHtml(sel) + '" data-theme="' + theme + '" value="' + rgbToHex(rgb) + '">';
+  }
+
+  // "#abc", "abc", "#aabbcc" or "aabbcc" -> "#aabbcc"; anything else -> null
+  function normalizeHex(text) {
+    const t = text.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(t)) return '#' + t.split('').map(c => c + c).join('').toLowerCase();
+    if (/^[0-9a-fA-F]{6}$/.test(t)) return '#' + t.toLowerCase();
+    return null;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // Add or update "/* preview: SEL */ SEL { color: X; }" at the end of a theme's CSS
+  // (the current tab's theme unless another is given)
+  function setColor(sel, color, theme) {
+    theme = theme || currentTab;
+    const marker = '/* preview: ' + sel + ' */';
+    const rule = marker + ' ' + sel + ' { color: ' + color + '; }';
+    let text = css[theme];
+    const lines = text.split('\n');
+    const idx = lines.findIndex(l => l.startsWith(marker));
+    if (idx >= 0) lines[idx] = rule; else lines.push(rule);
+    text = lines.join('\n');
+    css[theme] = text;
+    if (theme === currentTab) editor.value = text;
+    persist();
+    applyCss();
+  }
+
+  function selectTab(tab) {
+    currentTab = tab;
+    document.getElementById('tabLight').classList.toggle('active', tab === 'light');
+    document.getElementById('tabDark').classList.toggle('active', tab === 'dark');
+    editor.value = css[tab];
+    buildLegend();
+  }
+
+  // --- wire up ---
+  editor.addEventListener('input', () => { css[currentTab] = editor.value; persist(); applyCss(); });
+  document.getElementById('tabLight').addEventListener('click', () => selectTab('light'));
+  document.getElementById('tabDark').addEventListener('click', () => selectTab('dark'));
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    if (!confirm('Restore the original ' + currentTab + ' theme? Your edits in this tab will be lost.')) return;
+    css[currentTab] = ORIGINAL_CSS[currentTab]; editor.value = css[currentTab]; persist(); applyCss();
+  });
+  document.getElementById('copyBtn').addEventListener('click', async (ev) => {
+    const btn = ev.currentTarget;
+    try { await navigator.clipboard.writeText(css[currentTab]); }
+    catch (e) { editor.select(); document.execCommand('copy'); }
+    btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+  });
+  document.getElementById('downloadBtn').addEventListener('click', () => {
+    const blob = new Blob([css[currentTab]], { type: 'text/css' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = currentTab === 'light' ? 'hljs-glowingcat.css' : 'hljs-glowingcat-dark.css';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  const legendBody = document.getElementById('legendBody');
+  legendBody.addEventListener('input', (ev) => {
+    const t = ev.target;
+    if (t.matches('input[type=color]')) setColor(t.getAttribute('data-sel'), t.value);
+    // While typing a hex value, only flag it; the color is applied on Enter or when leaving the field
+    if (t.matches('input.hex')) t.classList.toggle('invalid', normalizeHex(t.value) === null);
+  });
+  legendBody.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (!t.matches('input.hex')) return;
+    const hex = normalizeHex(t.value);
+    if (hex === null) { t.classList.add('invalid'); return; }
+    setColor(t.getAttribute('data-sel'), hex, t.getAttribute('data-theme'));
+  });
+  legendBody.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' && ev.target.matches('input.hex')) ev.target.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const sampleEditor = document.getElementById('sampleEditor');
+  const sampleSelect = document.getElementById('sampleSelect');
+  function selectSample(id) {
+    currentSample = id;
+    sampleSelect.value = id;
+    sampleEditor.value = samples[id];
+  }
+  sampleSelect.addEventListener('change', () => selectSample(sampleSelect.value));
+  sampleEditor.addEventListener('input', () => { samples[currentSample] = sampleEditor.value; persist(); renderSamples(); });
+  document.getElementById('resetSampleBtn').addEventListener('click', () => {
+    samples[currentSample] = ORIGINAL_SAMPLES[currentSample];
+    sampleEditor.value = samples[currentSample];
+    persist(); renderSamples();
+  });
+  // Show one language (and edit its sample) or all of them
+  document.getElementById('showSelect').addEventListener('change', (ev) => {
+    shown = ev.target.value;
+    for (const l of LANGS) document.getElementById('block-' + l.id).style.display = (shown === 'all' || shown === l.id) ? '' : 'none';
+    if (shown !== 'all') selectSample(shown);
+    buildLegend();
+  });
+  selectSample(currentSample);
+
+  editor.value = css.light;
+  applyCss();
+  renderSamples();
+})();
+</script>
+</body>
+</html>

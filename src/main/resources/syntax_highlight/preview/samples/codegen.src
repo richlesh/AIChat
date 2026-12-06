@@ -1,0 +1,36 @@
+/# A sample that touches every Codegen token type #/
+Pragma: UseUtils           # discarded comment
+BeginProgram: Demo
+
+Comment: A comment that is copied into the generated code
+ScalarDecl: const <int> MAX_COUNT = 0x7f
+ListDecl: [<string>] names := o"Ann", "Bob"
+MapDecl: {<string>|<int>} ages := toOwned("Cy") => 30
+TupleDecl: «<int>|<double>» pair := 1, 3.14e-2
+
+BeginClass: Account
+Private:
+    ScalarDecl: <double> balance
+Public:
+    BeginFunction: void __INIT(<double> opening)
+        Assign: this.balance = opening
+    EndFunction
+EndClass
+
+BeginFunction: <int> square(inout <int> x)
+    Return: x ** 2
+EndFunction
+
+BeginMain:
+    UserTypeDecl: ≤Account≥ a = new Account(100.0)
+    ScalarDecl: <string> msg = "Total: {0:.2f}\n"
+    BeginIf: msg =~ qr/^T/i && msg eq "x"
+        PrintLine: format(msg, 1.5), MAX_COUNT, true
+    ElseIf: !(1 lt 2)
+        Statement: @@@ cout << "raw" << endl @@@
+    EndIf
+    BeginFor: <int> i in XRANGE(0, 10, 2)
+        Continue
+    EndFor
+EndMain
+EndProgram
