@@ -35,6 +35,7 @@ public class DocumentRetriever {
     private boolean initialized = false;
     private String initializedVendor = null;
     private boolean embeddingFailed = false;
+    private String embeddingError = null;
 
     /**
      * Create a retriever with the specified cache base directory and index files.
@@ -86,6 +87,7 @@ public class DocumentRetriever {
         String vendor = prefs.getLlmVendor();
         useEmbeddings = EmbeddingClient.supportsEmbeddings(vendor);
         embeddingFailed = false;
+        embeddingError = null;
         String safeVendor = vendor.replaceAll("[^a-zA-Z0-9_-]", "_");
 
         // Try loading from a valid cache first (fast path)
@@ -187,6 +189,11 @@ public class DocumentRetriever {
         return embeddingFailed;
     }
 
+    /** The error message from the last failed embedding indexing, or null. */
+    public String getEmbeddingError() {
+        return embeddingError;
+    }
+
     // --- Index initialization ---
 
     private void initEmbeddingIndex(List<DocumentChunk> chunks, String vendor, long sourceTimestamp) {
@@ -229,6 +236,8 @@ public class DocumentRetriever {
             useEmbeddings = false;
             embeddingIndex = null;
             embeddingFailed = true;
+            embeddingError = e.getMessage() != null ? e.getMessage() : e.toString();
+            System.err.println("RAG embedding indexing failed: " + embeddingError);
         }
 
         // Always build keyword index as fallback

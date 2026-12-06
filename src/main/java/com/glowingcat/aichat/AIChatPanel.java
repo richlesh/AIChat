@@ -854,9 +854,11 @@ public class AIChatPanel extends JPanel {
         if (!retriever.needsInitialization(aiPreferences)) return;
 
         String vendor = aiPreferences.getLlmVendor();
+        // Non-modal dialog plus a secondary event loop. A modal dialog leaves the
+        // macOS screen menu bar disabled after it closes.
         JDialog dialog = new JDialog(
-            (java.awt.Frame) SwingUtilities.getWindowAncestor(this),
-            AIChatMessages.get("aichat.indexing"), true);
+            SwingUtilities.getWindowAncestor(this),
+            AIChatMessages.get("aichat.indexing"), java.awt.Dialog.ModalityType.MODELESS);
         JLabel label = new JLabel(AIChatMessages.get("aichat.indexingMsg", vendor));
         label.setBorder(BorderFactory.createEmptyBorder(20, 30, 20, 30));
         JProgressBar progress = new JProgressBar();
@@ -870,6 +872,11 @@ public class AIChatPanel extends JPanel {
         dialog.setLocationRelativeTo(this);
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
 
+        java.awt.SecondaryLoop loop = java.awt.Toolkit.getDefaultToolkit()
+            .getSystemEventQueue().createSecondaryLoop();
+        indexing = true;
+        dialog.setVisible(true);
+
         // Run initialization on background thread, close dialog when done
         new Thread(() -> {
             try {
@@ -877,29 +884,61 @@ public class AIChatPanel extends JPanel {
             } catch (Exception e) {
                 // Non-fatal
             } finally {
-                SwingUtilities.invokeLater(dialog::dispose);
+                SwingUtilities.invokeLater(() -> {
+                    dialog.setVisible(false);
+                    dialog.dispose();
+                    loop.exit();
+                });
             }
         }, "RAG-Indexer").start();
 
-        dialog.setVisible(true); // blocks until disposed
+        loop.enter(); // blocks this method (not the EDT) until loop.exit()
+        indexing = false;
 
-        // If Ollama embedding failed, advise user to pull the embedding model
-        if (retriever.didEmbeddingFail() && "Ollama".equals(aiPreferences.getLlmVendor())) {
-            JOptionPane.showMessageDialog(
-                SwingUtilities.getWindowAncestor(this),
-                AIChatMessages.get("aichat.ollamaEmbeddingHint"),
-                AIChatMessages.get("aichat.ollamaEmbeddingHintTitle"),
-                JOptionPane.INFORMATION_MESSAGE);
-        } else if (retriever.didEmbeddingFail()) {
-            JOptionPane.showMessageDialog(
-                SwingUtilities.getWindowAncestor(this),
-                AIChatMessages.get("aichat.embeddingFallbackHint", aiPreferences.getLlmVendor()),
-                AIChatMessages.get("aichat.embeddingFallbackHintTitle"),
-                JOptionPane.WARNING_MESSAGE);
+        java.awt.Window owner = SwingUtilities.getWindowAncestor(this);
+        if (owner != null) {
+            owner.toFront();
+            owner.requestFocus();
+        }
+        inputArea.requestFocusInWindow();
+
+        // If embedding failed, tell the user. The hint dialog is non-modal and shown
+        // after sendMessage() returns: a modal dialog shown here leaves the macOS
+        // screen menu bar disabled after it closes.
+        if (retriever.didEmbeddingFail()) {
+            boolean ollama = "Ollama".equals(aiPreferences.getLlmVendor());
+            String hint = ollama
+                ? AIChatMessages.get("aichat.ollamaEmbeddingHint")
+                : AIChatMessages.get("aichat.embeddingFallbackHint", aiPreferences.getLlmVendor());
+            String error = retriever.getEmbeddingError();
+            String message = (error != null && !error.isBlank()) ? hint + "\n\n" + error : hint;
+            String title = ollama
+                ? AIChatMessages.get("aichat.ollamaEmbeddingHintTitle")
+                : AIChatMessages.get("aichat.embeddingFallbackHintTitle");
+            int type = ollama ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE;
+            SwingUtilities.invokeLater(() -> showNonModalMessage(message, title, type));
         }
     }
 
+    /** Shows a message dialog that does not block or disable the owner window. */
+    private void showNonModalMessage(String message, String title, int messageType) {
+        JOptionPane pane = new JOptionPane(message, messageType);
+        JDialog hint = pane.createDialog(SwingUtilities.getWindowAncestor(this), title);
+        hint.setModalityType(java.awt.Dialog.ModalityType.MODELESS);
+        hint.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        pane.addPropertyChangeListener(JOptionPane.VALUE_PROPERTY, e -> {
+            if (e.getNewValue() != null && e.getNewValue() != JOptionPane.UNINITIALIZED_VALUE) {
+                hint.dispose();
+            }
+        });
+        hint.setVisible(true);
+    }
+
+    /** True while the RAG index is being built (the secondary event loop is running). */
+    private boolean indexing = false;
+
     private void sendMessage() {
+        if (indexing) return;
         String text = inputArea.getText().trim();
         if (text.isEmpty()) return;
         inputArea.setText("");
