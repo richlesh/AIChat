@@ -1003,10 +1003,8 @@ public class AIChatPanel extends JPanel {
             messages.add(Map.of("role", "system", "content", systemPrompt));
         }
 
-        // In developer mode, write the composed system prompt to a file for inspection
-        if (isDeveloperMode()) {
-            writeDevFile("glowingcat-ai-system-prompt.md", systemPrompt);
-        }
+        // Always write the composed system prompt to a file for inspection
+        writeDevFile("glowingcat-ai-system-prompt.md", systemPrompt);
 
         // Store only the bare user text in durable history. The ephemeral per-turn
         // context (current document, console output, and RAG-retrieved chunks) is NOT
@@ -1022,10 +1020,8 @@ public class AIChatPanel extends JPanel {
         turnMessages.set(turnMessages.size() - 1,
             Map.of("role", "user", "content", fullUserMessage));
 
-        // In developer mode, write the composed prompt to a file for inspection
-        if (isDeveloperMode()) {
-            writeDevFile("glowingcat-ai-prompt.md", fullUserMessage);
-        }
+        // Always write the composed prompt to a file for inspection
+        writeDevFile("glowingcat-ai-prompt.md", fullUserMessage);
 
         sendBtn.setEnabled(false);
         pulsing = true;
@@ -1044,10 +1040,8 @@ public class AIChatPanel extends JPanel {
                 String historyText = (!"text".equals(contentType) && !"markdown".equals(contentType))
                     ? unwrapNestedCodeFences(response.replace("\r\n", "\n").replace("\r", "\n")) : response;
                 messages.add(Map.of("role", "assistant", "content", historyText));
-                // In developer mode, write the AI response to a file for inspection
-                if (isDeveloperMode()) {
-                    writeDevFile("glowingcat-ai-response.md", response);
-                }
+                // Always write the AI response to a file for inspection
+                writeDevFile("glowingcat-ai-response.md", response);
                 SwingUtilities.invokeLater(() -> {
                     pulsing = false;
                     processResponse(response);
@@ -1974,15 +1968,7 @@ public class AIChatPanel extends JPanel {
     }
 
     /**
-     * Returns true if running from exploded class files (i.e. an IDE) rather than a packaged JAR.
-     */
-    private static boolean isDeveloperMode() {
-        var url = AIChatPanel.class.getResource("/system_prompt.md");
-        return url != null && "file".equals(url.getProtocol());
-    }
-
-    /**
-     * Write content to an owner-only (600) file in ~/.config/glowingcat (developer mode only).
+     * Write content to an owner-only (600) file in ~/.config/glowingcat (always, including production).
      * A copy left in the home directory by older versions is moved there first.
      */
     private static void writeDevFile(String filename, String content) {
