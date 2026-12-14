@@ -335,4 +335,95 @@ public final class MarkdownExtras {
         m.appendTail(sb);
         return sb.toString();
     }
+
+    // ---------------------------------------------------------------------------------------
+    // 4. Inline math delimiters ($...$)
+    //    Pandoc/GitHub rule: an opening $ must be followed by a non-space character, and a
+    //    closing $ must be preceded by a non-space character and not followed by a digit.
+    //    So "costs $5 or $6" stays text while "$x^2$" is math. Valid pairs are rewritten to
+    //    \(...\) in the rendered HTML and MathJax is configured with \(...\) as its only
+    //    inline delimiter, so no other $ is ever treated as math. $$...$$ is left as is.
+    // ---------------------------------------------------------------------------------------
+
+    /** Stands in for an escaped \$ between {@link #protectEscapedDollars} and {@link #markInlineMath}. */
+    private static final char ESCAPED_DOLLAR = '\uE024';
+
+    private static final Pattern ESCAPED_DOLLAR_MD = Pattern.compile("(?<!\\\\)((?:\\\\\\\\)*)\\\\\\$");
+
+    /**
+     * Replaces each Markdown-escaped {@code \$} (outside code) with a placeholder, so that
+     * {@link #markInlineMath} can tell it from a math delimiter after CommonMark has removed
+     * the backslash. Only for render paths that also call {@link #markInlineMath}.
+     */
+    public static String protectEscapedDollars(String markdown) {
+        if (markdown == null || !markdown.contains("\\$")) return markdown;
+        return protectingCode(markdown, t -> ESCAPED_DOLLAR_MD.matcher(t)
+                .replaceAll(m -> Matcher.quoteReplacement(m.group(1) + ESCAPED_DOLLAR)));
+    }
+
+    // Elements whose content is never math: code, preformatted text, scripts, styles, comments
+    private static final Pattern NON_MATH_ELEMENT = Pattern.compile(
+            "(?is)<!--.*?-->|<(code|pre|script|style|textarea)\\b.*?</\\1\\s*>");
+
+    /**
+     * Rewrites valid {@code $...$} inline math in rendered HTML text to {@code \(...\)} (see the
+     * rule above), skipping tags, attributes and code, and turns escaped-dollar placeholders
+     * back into {@code $}.
+     */
+    public static String markInlineMath(String html) {
+        if (html == null || html.isEmpty()) return html;
+        if (html.indexOf('$') < 0) return html.replace(ESCAPED_DOLLAR, '$');
+        StringBuilder out = new StringBuilder(html.length() + 16);
+        Matcher skip = NON_MATH_ELEMENT.matcher(html);
+        int i = 0, n = html.length();
+        while (i < n) {
+            int lt = html.indexOf('<', i);
+            if (lt < 0) lt = n;
+            out.append(markInlineMathInText(html.substring(i, lt)));
+            if (lt == n) break;
+            skip.region(lt, n);
+            int end;
+            if (skip.lookingAt()) {
+                end = skip.end();
+            } else {
+                int gt = html.indexOf('>', lt);
+                end = gt < 0 ? n : gt + 1;
+            }
+            out.append(html, lt, end);
+            i = end;
+        }
+        return out.toString().replace(ESCAPED_DOLLAR, '$');
+    }
+
+    private static String markInlineMathInText(String text) {
+        if (text.indexOf('$') < 0) return text;
+        StringBuilder sb = new StringBuilder(text.length() + 8);
+        int i = 0, n = text.length();
+        while (i < n) {
+            char c = text.charAt(i);
+            if (c != '$') {
+                sb.append(c);
+                i++;
+            } else if (i + 1 < n && text.charAt(i + 1) == '$') {
+                // $$ display math: copy through the closing $$ untouched
+                int close = text.indexOf("$$", i + 2);
+                int end = close < 0 ? i + 2 : close + 2;
+                sb.append(text, i, end);
+                i = end;
+            } else {
+                int close = i + 1 < n && !Character.isWhitespace(text.charAt(i + 1))
+                        ? text.indexOf('$', i + 1) : -1;
+                if (close > 0 && !Character.isWhitespace(text.charAt(close - 1))
+                        && (close + 1 >= n || (!Character.isDigit(text.charAt(close + 1))
+                                && text.charAt(close + 1) != '$'))) {
+                    sb.append("\\(").append(text, i + 1, close).append("\\)");
+                    i = close + 1;
+                } else {
+                    sb.append('$');
+                    i++;
+                }
+            }
+        }
+        return sb.toString();
+    }
 }

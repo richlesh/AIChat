@@ -1656,7 +1656,7 @@ public class AIChatPanel extends JPanel {
         html.append("<script>").append(EmojiReplacer.emojiFallbackScript()).append("</script>");
         html.append("<script>");
         html.append("MathJax = {");
-        html.append("  tex: { inlineMath: [['$','$'], ['\\\\(','\\\\)']], displayMath: [['$$','$$'], ['\\\\[','\\\\]']] },");
+        html.append("  tex: { inlineMath: [['\\\\(','\\\\)']], displayMath: [['$$','$$'], ['\\\\[','\\\\]']] },");
         html.append("  options: { skipHtmlTags: ['script','noscript','style','textarea','pre','code'] },");
         html.append("  svg: { fontCache: 'global' }");
         html.append("};");
@@ -1885,14 +1885,17 @@ public class AIChatPanel extends JPanel {
     private String renderMarkdownToHtml(String markdown) {
         if (markdown == null || markdown.isEmpty()) return "";
         // Convert LaTeX-style math delimiters to dollar-sign delimiters before parsing
-        String converted = markdown.replaceAll("\\\\\\((.+?)\\\\\\)", "\\$$1\\$");
+        String converted = markdown.replaceAll("\\\\\\(\\s*(.+?)\\s*\\\\\\)", "\\$$1\\$");
         converted = converted.replaceAll("(?s)\\\\\\[(.+?)\\\\\\]", "\\$\\$$1\\$\\$");
         // Apply GFM extras (emoji shortcodes, ~sub~ / ^sup^) before parsing.
         converted = MarkdownExtras.preprocessMarkdown(converted);
+        converted = MarkdownExtras.protectEscapedDollars(converted);
         Node document = mdParser.parse(converted);
         String html = mdRenderer.render(document);
         // Convert GitHub-style alert blockquotes (> [!NOTE] etc.) into styled callout divs.
         html = MarkdownExtras.postProcessHtml(html);
+        // $...$ pairs that follow the Pandoc rule become \(...\) for MathJax; other $ stay text
+        html = MarkdownExtras.markInlineMath(html);
         // Replace non-BMP characters (emoji) with Twemoji SVG images
         return EmojiReplacer.replaceEmoji(html);
     }
