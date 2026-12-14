@@ -1,12 +1,13 @@
 /* Lightbox viewer for images and Mermaid diagrams.
  * Activated by right-clicking on an image or mermaid diagram.
- * Supports zoom in/out, scroll, and drag-to-pan.
+ * Supports zoom in/out, scroll, drag-to-pan, and downloading the image.
  */
 (function() {
     'use strict';
 
     var overlay, container, wrapper, toolbar, currentScale, isDragging, startX, startY, scrollLeftStart, scrollTopStart;
     var naturalW, naturalH;
+    var current; // what Download saves: { kind: 'url' | 'svg', data, name }
     var MIN_SCALE = 0.1;
     var MAX_SCALE = 5.0;
     var SCALE_STEP = 0.25;
@@ -36,6 +37,14 @@
         fitBtn.title = 'Fit to Window';
         fitBtn.onclick = function(e) { e.stopPropagation(); fitToWindow(); };
 
+        var downloadBtn = document.createElement('button');
+        downloadBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">'
+            + '<path d="M8 1.5v8.2M4.4 6.4 8 10l3.6-3.6M2.5 13.5h11" fill="none" stroke="currentColor"'
+            + ' stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        downloadBtn.title = 'Download';
+        downloadBtn.setAttribute('aria-label', 'Download');
+        downloadBtn.onclick = function(e) { e.stopPropagation(); download(); };
+
         var closeBtn = document.createElement('button');
         closeBtn.innerHTML = '\u00d7'; // × close
         closeBtn.title = 'Close';
@@ -44,6 +53,7 @@
         toolbar.appendChild(zoomIn);
         toolbar.appendChild(zoomOut);
         toolbar.appendChild(fitBtn);
+        toolbar.appendChild(downloadBtn);
         toolbar.appendChild(closeBtn);
 
         container = document.createElement('div');
@@ -153,16 +163,190 @@
         container.scrollTop = (container.scrollHeight - container.clientHeight) / 2;
     }
 
+    /** File name for an image: the last part of its address, or the alt text. */
+    function fileName(src, alt) {
+        if (!/^data:/i.test(src)) {
+            var path = src.split(/[?#]/)[0];
+            var last = path.substring(path.lastIndexOf('/') + 1);
+            try { last = decodeURIComponent(last); } catch (e) { /* keep as is */ }
+            if (last) return last;
+        }
+        return (alt || 'image').trim();
+    }
+
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var XML_NS = 'http://www.w3.org/XML/1998/namespace';
+
+    /** Lines of text in an HTML label: <br> and block elements start a new line. */
+    function labelLines(node) {
+        var copy = node.cloneNode(true);
+        copy.querySelectorAll('br').forEach(function(br) { br.replaceWith('\n'); });
+        copy.querySelectorAll('p, div, li').forEach(function(el) { el.append('\n'); });
+        return copy.textContent.split('\n')
+            .map(function(l) { return l.replace(/\s+/g, ' ').trim(); })
+            .filter(Boolean);
+    }
+
+    /**
+     * Replaces HTML labels (<foreignObject>) with SVG text. Browsers show HTML inside an SVG,
+     * but most other programs (macOS Preview, Quick Look, Inkscape, Illustrator) do not, and
+     * the labels would be missing from the saved file.
+     */
+    function textLabels(svg) {
+        svg.querySelectorAll('foreignObject').forEach(function(fo) {
+            var lines = labelLines(fo);
+            if (!lines.length) { fo.remove(); return; }
+            var x = parseFloat(fo.getAttribute('x')) || 0;
+            var y = parseFloat(fo.getAttribute('y')) || 0;
+            var w = parseFloat(fo.getAttribute('width')) || 0;
+            var h = parseFloat(fo.getAttribute('height')) || 0;
+            var label = fo.querySelector('*');
+            var style = label && label.isConnected ? getComputedStyle(label) : null;
+            var text = document.createElementNS(SVG_NS, 'text');
+            text.setAttribute('x', String(x + w / 2));
+            text.setAttribute('y', String(y + h / 2));
+            text.setAttribute('text-anchor', 'middle');
+            text.setAttribute('dominant-baseline', 'central');
+            if (style) {
+                text.setAttribute('font-family', style.fontFamily);
+                text.setAttribute('font-size', style.fontSize);
+                text.setAttribute('fill', style.color);
+            }
+            lines.forEach(function(line, i) {
+                var span = document.createElementNS(SVG_NS, 'tspan');
+                span.setAttribute('x', String(x + w / 2));
+                span.setAttribute('dy', i === 0 ? (-(lines.length - 1) * 0.6) + 'em' : '1.2em');
+                span.textContent = line;
+                text.appendChild(span);
+            });
+            fo.replaceWith(text);
+        });
+    }
+
+    /** Standalone SVG file content for an SVG element, with HTML labels turned into SVG text. */
+    function svgMarkup(svg) {
+        var clone;
+        if (svg.isConnected) {
+            // Converted on a copy in the page, so the labels' fonts and colours can be read.
+            clone = svg.cloneNode(true);
+            clone.style.position = 'absolute';
+            clone.style.left = '-10000px';
+            document.body.appendChild(clone);
+            textLabels(clone);
+            clone.remove();
+            clone.style.position = '';
+            clone.style.left = '';
+        } else {
+            clone = svg.cloneNode(true);
+            textLabels(clone);
+        }
+        clone.setAttribute('xmlns', SVG_NS);
+        clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
+        // Mermaid puts the space between words at the start of the next piece of text (" name").
+        // Browsers keep it; other programs drop it unless whitespace is marked as significant.
+        clone.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+        // Mermaid's mindmap stylesheet gives deep edges a negative stroke width. Browsers ignore
+        // the invalid value and draw a 1px line; other programs may draw nothing.
+        clone.querySelectorAll('style').forEach(function(st) {
+            st.textContent = st.textContent.replace(/stroke-width:\s*-[\d.]+/g, 'stroke-width:1');
+        });
+        var vb = svg.getAttribute('viewBox');
+        if (vb && !clone.getAttribute('width')) {
+            var p = vb.split(/[\s,]+/);
+            if (p.length === 4) {
+                clone.setAttribute('width', p[2]);
+                clone.setAttribute('height', p[3]);
+            }
+        }
+        clone.style.maxWidth = '';
+        if (!clone.getAttribute('style')) clone.removeAttribute('style');
+        return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(clone);
+    }
+
+    /**
+     * Standalone SVG file content for a Mermaid diagram. Mermaid draws the labels of many
+     * diagram types as HTML; such a diagram is drawn again with SVG text labels from its source
+     * (data-src). Diagrams without HTML labels are saved as shown, because drawing again could
+     * change them (gitGraph makes up new commit IDs). Mindmaps are converted as shown, because
+     * Mermaid does not centre their SVG text labels.
+     *
+     * @return {Promise<string>}
+     */
+    function diagramMarkup(svg) {
+        var holder = svg.closest('.mermaid');
+        var source = holder && holder.getAttribute('data-src');
+        var mermaid = window.mermaid;
+        if (!svg.querySelector('foreignObject')
+                || /^mindmap$/i.test(svg.getAttribute('aria-roledescription') || '')
+                || !source || !mermaid || !mermaid.render || !mermaid.mermaidAPI || !mermaid.mermaidAPI.getConfig) {
+            return Promise.resolve(svgMarkup(svg));
+        }
+        var config = mermaid.mermaidAPI.getConfig();
+        var restore = function() { mermaid.initialize(config); };
+        mermaid.initialize(Object.assign({}, config, {
+            startOnLoad: false,
+            htmlLabels: false,
+            flowchart: Object.assign({}, config.flowchart, { htmlLabels: false })
+        }));
+        return mermaid.render('lightbox-export-' + Date.now(), source).then(function(result) {
+            restore();
+            var drawn = new DOMParser().parseFromString(result.svg, 'image/svg+xml').documentElement;
+            return drawn && drawn.nodeName === 'svg' ? svgMarkup(drawn) : svgMarkup(svg);
+        }).catch(function() {
+            restore();
+            return svgMarkup(svg);
+        });
+    }
+
+    /**
+     * Saves what the lightbox shows. Inside the app the WebView cannot download, so this asks
+     * the Java side (window.java in the preview, window.chatBridge in the AI chat), which shows
+     * a Save dialog. In an ordinary browser (an exported HTML file) the browser downloads it.
+     */
+    function download() {
+        if (!current) return;
+        if (current.diagram) {
+            var name = current.name;
+            diagramMarkup(current.diagram).then(function(markup) {
+                save({ kind: 'svg', data: markup, name: name });
+            });
+            return;
+        }
+        save(current);
+    }
+
+    function save(item) {
+        var bridge = (window.java && window.java.saveImage) ? window.java
+            : (window.chatBridge && window.chatBridge.saveImage) ? window.chatBridge : null;
+        if (bridge) {
+            bridge.saveImage(item.kind, item.data, item.name);
+            return;
+        }
+        var a = document.createElement('a');
+        var url = item.kind === 'svg'
+            ? URL.createObjectURL(new Blob([item.data], { type: 'image/svg+xml' }))
+            : item.data;
+        a.href = url;
+        a.download = item.name;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        if (item.kind === 'svg') setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+    }
+
     function openLightbox(element) {
         createOverlay();
         wrapper.innerHTML = '';
         currentScale = 1.0;
+        current = null;
 
         if (element.tagName === 'IMG') {
             var img = document.createElement('img');
             img.src = element.src;
             img.alt = element.alt || '';
             wrapper.appendChild(img);
+            current = { kind: 'url', data: element.src, name: fileName(element.src, element.alt) };
 
             var doFit = function() {
                 naturalW = img.naturalWidth || img.width;
@@ -194,6 +378,7 @@
                     naturalH = parseFloat(parts[3]) || naturalH;
                 }
             }
+            current = { diagram: svg, name: 'diagram.svg' };
             clone.removeAttribute('style');
             clone.style.width = '100%';
             clone.style.height = '100%';

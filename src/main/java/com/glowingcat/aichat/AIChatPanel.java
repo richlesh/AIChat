@@ -663,6 +663,14 @@ public class AIChatPanel extends JPanel {
 
     /** JavaScript bridge for WebView callbacks. */
     public class ChatBridge {
+        /**
+         * Called from lightbox.js when the user clicks Download. {@code kind} is {@code "url"}
+         * (data is the image's URL) or {@code "svg"} (data is a Mermaid diagram's SVG markup).
+         */
+        public void saveImage(String kind, String data, String suggestedName) {
+            LightboxSaver.save(AIChatPanel.this, kind, data, suggestedName);
+        }
+
         /** Called when user clicks Accept on a code approval bubble. */
         public void acceptChanges(int index) {
             SwingUtilities.invokeLater(() -> {
