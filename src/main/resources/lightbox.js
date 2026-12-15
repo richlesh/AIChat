@@ -11,6 +11,8 @@
     var MIN_SCALE = 0.1;
     var MAX_SCALE = 5.0;
     var SCALE_STEP = 0.25;
+    /** Scale at which the current image exactly fits the window. */
+    var fitScale = 1;
     var WHEEL_STEP = 0.1;
 
     function createOverlay() {
@@ -115,7 +117,10 @@
     }
 
     function zoom(delta) {
-        var newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, currentScale + delta));
+        // Limits and step size are relative to the fitted size, so a small image that was
+        // enlarged to fill the window can still be zoomed in further, in useful steps.
+        var base = Math.max(1, fitScale);
+        var newScale = Math.max(MIN_SCALE, Math.min(MAX_SCALE * base, currentScale + delta * base));
         if (newScale === currentScale) return;
 
         // Remember scroll center before zoom
@@ -156,7 +161,10 @@
     function fitToWindow() {
         var vw = container.clientWidth;
         var vh = container.clientHeight;
-        currentScale = Math.min(vw / naturalW, vh / naturalH, MAX_SCALE);
+        // Fill the window: shrink large images and enlarge small ones, keeping the aspect ratio
+        fitScale = Math.min(vw / naturalW, vh / naturalH);
+        if (!isFinite(fitScale) || fitScale <= 0) fitScale = 1;
+        currentScale = fitScale;
         applyScale();
         // Center the content
         container.scrollLeft = (container.scrollWidth - container.clientWidth) / 2;
@@ -378,7 +386,19 @@
                     naturalH = parseFloat(parts[3]) || naturalH;
                 }
             }
-            current = { diagram: svg, name: 'diagram.svg' };
+            var label = svg.classList.contains('embedded-svg') && svg.getAttribute('aria-label');
+            current = { diagram: svg,
+                name: label ? label.trim().replace(/[\\/:*?"<>|]+/g, '_') + '.svg' : 'diagram.svg' };
+            // Without a viewBox the copy can't scale to fit the window; build one from the
+            // SVG's own width/height (or its size on the page)
+            if (!clone.getAttribute('viewBox')) {
+                var px = function(v) { return /^\s*[\d.]+(px)?\s*$/.test(v || '') ? parseFloat(v) : 0; };
+                var w0 = px(svg.getAttribute('width')) || naturalW;
+                var h0 = px(svg.getAttribute('height')) || naturalH;
+                clone.setAttribute('viewBox', '0 0 ' + w0 + ' ' + h0);
+                naturalW = w0;
+                naturalH = h0;
+            }
             clone.removeAttribute('style');
             clone.style.width = '100%';
             clone.style.height = '100%';
@@ -408,7 +428,16 @@
             return;
         }
 
-        // Check if right-clicking on a mermaid SVG or element inside one
+        // Check if right-clicking on an SVG image that HTML export inlined as <svg class="embedded-svg">
+        var embeddedSvg = target.closest && target.closest('svg.embedded-svg');
+        if (embeddedSvg) {
+            e.preventDefault();
+            e.stopPropagation();
+            openLightbox(embeddedSvg);
+            return;
+        }
+
+                // Check if right-clicking on a mermaid SVG or element inside one
         var mermaidEl = target.closest('.mermaid');
         if (mermaidEl) {
             var svg = mermaidEl.querySelector('svg');

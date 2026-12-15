@@ -779,13 +779,7 @@ public class AIChatPanel extends JPanel {
 
         /** Called when a link is clicked. */
         public void openLink(String url) {
-            SwingUtilities.invokeLater(() -> {
-                try {
-                    java.awt.Desktop.getDesktop().browse(new java.net.URI(url));
-                } catch (Exception ex) {
-                    // Silently fail
-                }
-            });
+            BrowserLauncher.open(url);
         }
 
         /** Called when the user clicks Allow, Always or Deny on a tool card. */
