@@ -1,3 +1,5 @@
+/* Glowing Cat Highlight.js Styles - Dark Mode */
+
 pre code.hljs {
     display:block;
     overflow-x:auto;
@@ -6,13 +8,8 @@ pre code.hljs {
 code.hljs {
     padding:3px 5px
 }
-/*!
-  Theme: Glowing Cat Dark
-  Description: Dark theme for Glowing Cat Software
-  Author: Richard Lesh
-  Updated: 2026/12/06
-*/
-.hljs {
+
+hljs {
     color:#c9d1d9;
     background:#0d1117
 }

@@ -1,3 +1,5 @@
+/* Glowing Cat Highlight.js Styles - Light Mode */
+
 pre code.hljs {
     display: block;
     overflow-x: auto;
@@ -6,12 +8,6 @@ pre code.hljs {
 code.hljs {
     padding: 3px 5px
 }
-/*!
-  Theme: Glowing Cat Light
-  Description: Light theme for Glowing Cat Software
-  Author: Richard Lesh
-  Updated: 2026/12/06
-*/
 .hljs {
     color: #24292e;
     background: #fff
