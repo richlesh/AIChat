@@ -487,10 +487,11 @@ public class AIChatPanel extends JPanel {
                     if (idx < chatMessages.size()) {
                         ChatMessage m = chatMessages.get(idx);
                         if (m instanceof ApprovalMessage am) {
+                            DocumentEditor target = am.scope != null ? am.scope : editor;
                             if (am.diff != null) {
                                 try {
-                                    String patched = DiffApplier.apply(editor.getText(), am.diff);
-                                    editor.setText(patched);
+                                    String patched = DiffApplier.apply(target.getText(), am.diff);
+                                    target.setText(patched);
                                     m.accepted = true;
                                 } catch (Exception ex) {
                                     JOptionPane.showMessageDialog(null,
@@ -499,7 +500,7 @@ public class AIChatPanel extends JPanel {
                                     return;
                                 }
                             } else if (am.replacementMarkdown != null) {
-                                editor.setText(am.replacementMarkdown);
+                                target.setText(am.replacementMarkdown);
                                 m.accepted = true;
                             }
                             renderChat();
@@ -677,12 +678,13 @@ public class AIChatPanel extends JPanel {
                 if (index >= 0 && index < chatMessages.size()) {
                     ChatMessage msg = chatMessages.get(index);
                     if (msg instanceof ApprovalMessage am) {
+                        DocumentEditor target = am.scope != null ? am.scope : editor;
                         if (am.diff != null) {
                             // Apply unified diff to current document
                             try {
-                                String patched = DiffApplier.apply(editor.getText(), am.diff);
+                                String patched = DiffApplier.apply(target.getText(), am.diff);
                                 msg.accepted = true;
-                                editor.setText(patched);
+                                target.setText(patched);
                             } catch (DiffApplier.DiffException ex) {
                                 // If diff fails, show error in chat
                                 ChatMessage errMsg = new ChatMessage("assistant",
@@ -692,7 +694,7 @@ public class AIChatPanel extends JPanel {
                         } else if (am.replacementMarkdown != null) {
                             // Full document replacement
                             msg.accepted = true;
-                            editor.setText(am.replacementMarkdown);
+                            target.setText(am.replacementMarkdown);
                         }
                         renderChat();
                     }
@@ -803,12 +805,30 @@ public class AIChatPanel extends JPanel {
      * @param prompt the prompt text to send; ignored if null or blank
      */
     public void submitPrompt(String prompt) {
+        submitPrompt(prompt, null);
+    }
+
+    /**
+     * Like {@link #submitPrompt(String)}, but for one request the AI sees and changes only
+     * {@code scope} instead of the whole document. The model gets {@code scope.getContextText()}
+     * as "the document", and its reply (a full replacement or a diff) is applied through
+     * {@code scope.getText()} and {@code scope.setText(String)}. Use it to work on a selection:
+     * the rest of the document is never sent.
+     *
+     * @param prompt the prompt text to send; ignored if null or blank
+     * @param scope  what the request is about, or null for the whole document
+     */
+    public void submitPrompt(String prompt, DocumentEditor scope) {
         if (prompt == null || prompt.isBlank()) return;
         SwingUtilities.invokeLater(() -> {
+            pendingScope = scope;
             inputArea.setText(prompt);
             sendMessage();
         });
     }
+
+    /** The scope for the next message, set by {@link #submitPrompt(String, DocumentEditor)}. */
+    private DocumentEditor pendingScope;
 
     /** Set or replace the LLM client at runtime (e.g., after preferences change). */
     public void setLlmClient(LLMClient client) {
@@ -940,6 +960,10 @@ public class AIChatPanel extends JPanel {
     private boolean indexing = false;
 
     private void sendMessage() {
+        // This message's document: the scope given with it, or the whole document. Taken first
+        // so a message that returns early doesn't leave its scope behind for the next one.
+        final DocumentEditor scope = pendingScope != null ? pendingScope : editor;
+        pendingScope = null;
         if (indexing) return;
         String text = inputArea.getText().trim();
         if (text.isEmpty()) return;
@@ -960,7 +984,7 @@ public class AIChatPanel extends JPanel {
         }
 
         String nowStr = ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZZZZZ (zzzz)"));
-        String context = "Current date/time: " + nowStr + "\n\nCurrent document: " + editor.getFilepath() + "\n```"+contentType+"\n" + editor.getContextText() + "\n```";
+        String context = "Current date/time: " + nowStr + "\n\nCurrent document: " + scope.getFilepath() + "\n```"+contentType+"\n" + scope.getContextText() + "\n```";
         for (ContextProvider cp : contextProviders) {
             String extra = cp.supplier().get();
             if (extra != null && !extra.isEmpty()) {
@@ -973,7 +997,7 @@ public class AIChatPanel extends JPanel {
         if (retriever != null && retriever.isInitialized()) {
             // Combine user prompt with document sample for better retrieval relevance
             String retrievalQuery = text;
-            String docText = editor.getText();
+            String docText = scope.getText();
             if (docText != null && !docText.isEmpty()) {
                 String docSample = docText.length() > 500 ? docText.substring(0, 500) : docText;
                 retrievalQuery = text + "\n\n" + docSample;
@@ -1046,7 +1070,7 @@ public class AIChatPanel extends JPanel {
                 writeDevFile("glowingcat-ai-response.md", response);
                 SwingUtilities.invokeLater(() -> {
                     pulsing = false;
-                    processResponse(response);
+                    processResponse(response, scope);
                     sendBtn.setEnabled(true);
                 });
             } catch (Exception ex) {
@@ -1250,7 +1274,7 @@ public class AIChatPanel extends JPanel {
         sendBtn.setEnabled(true);
     }
 
-    private void processResponse(String response) {
+    private void processResponse(String response, DocumentEditor doc) {
         // Normalize line endings
         String normalized = response.replace("\r\n", "\n").replace("\r", "\n");
         // Remove a markdown fence that only wraps a code block, e.g. ````markdown around ```codegen
@@ -1294,8 +1318,8 @@ public class AIChatPanel extends JPanel {
                     String after = normalized.substring(fenceEndPos).trim();
                     if (!after.isEmpty()) explanation += (explanation.isEmpty() ? "" : "\n") + after;
                 }
-                // Apply directly to editor
-                editor.setText(newSource);
+                // Apply directly to the editor (or to the scope the request was limited to)
+                doc.setText(newSource);
                 // Show explanation as a normal message (or a default if none)
                 String display = explanation.isEmpty() ? AIChatMessages.get("aichat.updatedSource") : explanation;
                 ChatMessage msg = new ChatMessage("assistant", display);
@@ -1320,7 +1344,9 @@ public class AIChatPanel extends JPanel {
                     String after = normalized.substring(fenceEndPos).trim();
                     if (!after.isEmpty()) explanation += (explanation.isEmpty() ? "" : "\n") + after;
                 }
-                chatMessages.add(new ApprovalMessage(explanation, null, diffContent));
+                ApprovalMessage approval = new ApprovalMessage(explanation, null, diffContent);
+                if (doc != editor) approval.scope = doc;
+                chatMessages.add(approval);
                 renderChat();
                 return;
             }
@@ -1472,6 +1498,7 @@ public class AIChatPanel extends JPanel {
         final String explanation;
         final String replacementMarkdown; // full replacement or null if using diff
         final String diff; // unified diff or null if using full replacement
+        DocumentEditor scope; // what the change applies to, or null for the whole document
 
         ApprovalMessage(String explanation, String replacementMarkdown, String diff) {
             super("assistant", explanation.isEmpty()
