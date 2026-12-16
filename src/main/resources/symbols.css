@@ -1,0 +1,20 @@
+/*
+ * Keyboard symbol images (⌘ ⇧ ⌥ and others, drawn as small SVG images).
+ *
+ * These rules beat the generic `img { margin: 12px 0; display: inline; max-width: 75% }`
+ * rule in preview.css by class specificity. Without them the symbol images would inherit
+ * that vertical margin and display, which lifts them off the text baseline. They pin the
+ * box back to an inline image resting on the baseline, with no margin.
+ */
+img.kbd-symbol {
+    margin: 0;
+    max-width: none;
+    display: inline-block;
+    vertical-align: baseline;
+    background: transparent;
+}
+
+/* The glyph is drawn black; invert it to white on a dark page. */
+body.dark-mode img.kbd-symbol {
+    filter: invert(1);
+}

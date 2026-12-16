@@ -219,12 +219,13 @@ public class EmojiReplacer {
             || (cp >= 0x1FC00 && cp <= 0x1FFFD);  // symbols & pictographs Extended-B tail
     }
 
+    private static final String EMOJI_CSS = ResourceText.load("/emoji.css");
+
     /**
-     * Returns CSS rules for inline emoji images.
+     * Returns CSS rules for inline emoji images (the text of {@code emoji.css}).
      */
     public static String emojiCss() {
-        return "img.emoji { height: 1.2em; width: 1.2em; vertical-align: -0.2em; "
-                + "margin: 0 0.05em; display: inline-block; }";
+        return EMOJI_CSS;
     }
 
     /**

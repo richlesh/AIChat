@@ -220,27 +220,17 @@ public final class SymbolReplacer {
                 alt, alt, dataUri, sideEm, sideEm);
     }
 
+    private static final String SYMBOL_CSS = ResourceText.load("/symbols.css");
+
     /**
-     * CSS for the symbol images. In dark mode the baked-black glyph is inverted to white so
-     * it stays visible against a dark background on screen. (Print/PDF output is on a white
-     * page, where the un-inverted black glyph is correct.)
+     * CSS for the symbol images (the text of {@code symbols.css}). In dark mode the baked-black
+     * glyph is inverted to white so it stays visible against a dark background on screen.
+     * (Print/PDF output is on a white page, where the un-inverted black glyph is correct.)
      *
      * @return a CSS snippet to inject into the preview {@code <head>}
      */
     public static String symbolCss() {
-        // These !important-free overrides beat the generic `img { margin:12px 0; display:inline;
-        // max-width:75% }` rule in preview.css by class specificity. Without them the symbol
-        // images inherit that 12px vertical margin and generic display, which lifts them off
-        // the text baseline (they render fine in isolation but not inside the preview page).
-        // We pin the box back to a baseline-resting inline replaced element with no margin.
-        return "img.kbd-symbol{"
-                + "margin:0;"
-                + "max-width:none;"
-                + "display:inline-block;"
-                + "vertical-align:baseline;"
-                + "background:transparent;"
-                + "}"
-                + "body.dark-mode img.kbd-symbol{filter:invert(1);}";
+        return SYMBOL_CSS;
     }
 
     /**
